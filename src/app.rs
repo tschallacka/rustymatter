@@ -135,7 +135,8 @@ struct PanelResize;
 pub struct Shell {
     focus_handle: FocusHandle,
     sea: Entity<crate::sea::Sea>,
-    /// Something besides the sea asked for the next frame, see `render`.
+    arcane: Entity<crate::arcane::Arcane>,
+    /// Something besides the scene asked for the next frame, see `render`.
     touched: bool,
     /// The sessions watched for `touched`.
     watched: Vec<(Entity<Session>, Subscription)>,
@@ -200,6 +201,7 @@ impl Shell {
         let mut this = Self {
             focus_handle: cx.focus_handle(),
             sea: cx.new(crate::sea::Sea::new),
+            arcane: cx.new(crate::arcane::Arcane::new),
             touched: true,
             watched: Vec::new(),
             rail,
@@ -1125,16 +1127,16 @@ impl Shell {
         )
     }
 
-    /// Prepares the sea for this frame. Returns the height of the open view above the conversation
-    /// (`None` in the other themes) and whether the views may come from the cache.
+    /// Prepares the scene (sea or arcane) for this frame. Returns the height of the open view above
+    /// the conversation (`None` in the other themes) and whether the views may come from the cache.
     ///
-    /// The sea redraws the window many times a second. Rendering the messages again each time
-    /// would cost far more than the sea itself, so a frame that is only there because the sea
+    /// The scene redraws the window many times a second. Rendering the messages again each time
+    /// would cost far more than the scene itself, so a frame that is only there because the scene
     /// moved reuses what the views painted before. Any other frame renders all of them, because
     /// some rely on being rendered along with the shell; a view that asked for a frame itself is
     /// always rendered.
-    fn sync_sea(&mut self, left: f32, right: f32, window: &Window, cx: &mut Context<Self>) -> (Option<f32>, bool) {
-        let sea_on = crate::theme::is_sea();
+    fn sync_scene(&mut self, left: f32, right: f32, window: &Window, cx: &mut Context<Self>) -> (Option<f32>, bool) {
+        let (sea_on, arcane_on) = (crate::theme::is_sea(), crate::theme::is_arcane());
         let list = Self::sessions(cx);
         if !self.watched.iter().map(|(s, _)| s).eq(list.iter()) {
             self.watched = list.into_iter().map(|s| (s.clone(), cx.observe(&s, |this, _, _| this.touched = true))).collect();
@@ -1144,18 +1146,22 @@ impl Shell {
         let top = metrics::TITLEBAR_H + if matches!(self.main, Main::Channel { .. }) { metrics::HEADER_H } else { 0. };
         let vh = f32::from(window.viewport_size().height);
         let view_h = crate::sea::view_height(vh - metrics::TITLEBAR_H - metrics::HEADER_H);
-        let moving = sea_on
-            && self.overlay.is_none()
-            && crate::settings::settings(cx).sea_motion
-            && crate::devdrive::window_active(window)
-            && !crate::sea::reduce_motion(cx);
+        let may_move = self.overlay.is_none() && crate::devdrive::window_active(window) && !crate::sea::reduce_motion(cx);
+        let settings = crate::settings::settings(cx);
+        let (sea_moves, arcane_moves) = (sea_on && may_move && settings.sea_motion, arcane_on && may_move && settings.arcane_motion);
         let beach = matches!(self.main, Main::Channel { .. });
         let opening = crate::sea::Opening { left, right, top, bottom: top + view_h };
-        let only_the_sea = self.sea.update(cx, |sea, cx| {
-            sea.sync(opening, beach, moving, cx);
+        let sea_ticked = self.sea.update(cx, |sea, cx| {
+            sea.sync(opening, beach, sea_moves, cx);
             sea.take_tick()
-        }) && !touched;
-        (sea_on.then_some(view_h), sea_on && only_the_sea)
+        });
+        let arcane_ticked = self.arcane.update(cx, |arcane, cx| {
+            arcane.sync(opening, arcane_moves, cx);
+            arcane.take_tick()
+        });
+        let only_the_scene = (sea_ticked || arcane_ticked) && !touched;
+        let scene_on = sea_on || arcane_on;
+        (scene_on.then_some(view_h), scene_on && only_the_scene)
     }
 
     fn render_empty(&self) -> AnyElement {
@@ -1208,7 +1214,7 @@ impl Render for Shell {
         self.panel_overlays = panel_overlays;
         let panel_w = px(fit.panel_w);
         let docked = if panel_overlays { 0. } else { fit.panel_w };
-        let (sea_view, cached) = self.sync_sea(rail_w + fit.side_w, vw - docked, window, cx);
+        let (scene_view, cached) = self.sync_scene(rail_w + fit.side_w, vw - docked, window, cx);
         let filled = |view: &AnyView| if cached { view.clone().cached(StyleRefinement::default().size_full()).into_any_element() } else { view.clone().into_any_element() };
         let (header, body) = match &self.main {
             Main::Channel { header, view, .. } => {
@@ -1219,14 +1225,21 @@ impl Render for Shell {
             Main::Threads { view, .. } | Main::Drafts { view, .. } => (None, filled(view)),
             Main::Empty => (None, self.render_empty()),
         };
-        let main = v_flex().size_full().children(header).map(|el| match sea_view {
+        let main = v_flex().size_full().children(header).map(|el| match scene_view {
             None => el.child(div().flex_1().min_h_0().w_full().child(body)),
-            // The open view of the sea, and the conversation on a sheet below it.
-            // A channel brings its own sheet, which ends at the beach with the composer.
+            // The open view of the scene, and the conversation on a sheet below it.
+            // A channel brings its own sheet, which ends at the composer.
             Some(view_h) => {
-                let sea = self.sea.clone();
+                let (sea, arcane) = (self.sea.clone(), self.arcane.clone());
                 let own_sheet = matches!(self.main, Main::Channel { .. });
-                el.child(div().h(px(view_h)).w_full().flex_none().on_mouse_down(MouseButton::Left, move |ev, _, cx| sea.update(cx, |sea, cx| sea.click(ev.position, cx)))).child(
+                let click = move |ev: &MouseDownEvent, _: &mut Window, cx: &mut App| {
+                    if crate::theme::is_sea() {
+                        sea.update(cx, |sea, cx| sea.click(ev.position, cx));
+                    } else {
+                        arcane.update(cx, |arcane, cx| arcane.click(ev.position, cx));
+                    }
+                };
+                el.child(div().h(px(view_h)).w_full().flex_none().on_mouse_down(MouseButton::Left, click)).child(
                     div().flex_1().min_h_0().w_full().px(px(14.)).pb(px(crate::sea::MARGIN)).child(
                         div()
                             .size_full()
@@ -1264,7 +1277,7 @@ impl Render for Shell {
                 .absolute()
                 .left(px(rail_w + 12.))
                 // Clear of the message box.
-                .bottom(px(76.))
+                .bottom(px(76. + scene_view.map_or(0., |_| crate::sea::MARGIN)))
                 .w(px(metrics::SIDEBAR_W))
                 .rounded(px(8.))
                 .overflow_hidden()
@@ -1310,7 +1323,8 @@ impl Render for Shell {
                     cx.notify();
                 }
             }))
-            .when(sea_view.is_some(), |el| el.child(self.sea.clone()))
+            .when(crate::theme::is_sea(), |el| el.child(self.sea.clone()))
+            .when(crate::theme::is_arcane(), |el| el.child(self.arcane.clone()))
             .child(self.render_title_bar(cx))
             .child(
                 h_flex()
@@ -1326,7 +1340,7 @@ impl Render for Shell {
                     .child(div().flex_1().min_w_0().h_full().child(main))
                     .children(panel),
             )
-            .children(sea_view.and_then(|_| self.render_bottle(window, cx)))
+            .children(crate::theme::is_sea().then(|| self.render_bottle(window, cx)).flatten())
             .when_some(self.overlay.as_ref().map(|(v, _)| v.clone()), |el, view| {
                 // The rail stays visible beside Settings / Add server, so a click on Home or a team
                 // goes straight back to the chats.

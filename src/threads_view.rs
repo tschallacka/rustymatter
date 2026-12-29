@@ -241,7 +241,7 @@ impl Render for ThreadsView {
                     .h_full()
                     .flex()
                     .flex_col()
-                    .when(self.panel.is_some() || !crate::theme::is_sea(), |d| d.border_r_1())
+                    .when(self.panel.is_some() || !crate::theme::has_scene(), |d| d.border_r_1())
                     .border_color(color(palette::BORDER))
                     .bg(crate::theme::glass(palette::SIDEBAR, 0.))
                     .child(

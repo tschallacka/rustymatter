@@ -1090,15 +1090,15 @@ fn nearness(row: usize) -> f32 {
 }
 
 /// A fixed "random" number 0..1 for `i`.
-fn noise(i: f32) -> f32 {
+pub fn noise(i: f32) -> f32 {
     ((i * 127.1).sin() * 43758.547).rem_euclid(1.)
 }
 
-fn at(x: f32, y: f32) -> Point<Pixels> {
+pub fn at(x: f32, y: f32) -> Point<Pixels> {
     point(px(x), px(y))
 }
 
-fn tint(c: u32, alpha: f32) -> Hsla {
+pub fn tint(c: u32, alpha: f32) -> Hsla {
     Hsla::from(rgb(c)).opacity(alpha.clamp(0., 1.))
 }
 
@@ -1107,20 +1107,20 @@ fn water_color(p: f32) -> Rgba {
     mix(WATER[0], WATER[1], p.powf(0.55))
 }
 
-fn mix(a: u32, b: u32, t: f32) -> Rgba {
+pub fn mix(a: u32, b: u32, t: f32) -> Rgba {
     let (a, b) = (rgb(a), rgb(b));
     let m = |a: f32, b: f32| a + (b - a) * t;
     Rgba { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1. }
 }
 
-fn paint(path: PathBuilder, color: impl Into<Background>, window: &mut Window) {
+pub fn paint(path: PathBuilder, color: impl Into<Background>, window: &mut Window) {
     if let Ok(path) = path.build() {
         window.paint_path(path, color);
     }
 }
 
 /// A filled shape whose parts may overlap (GPUI's default would leave holes there).
-fn filled() -> PathBuilder {
+pub fn filled() -> PathBuilder {
     PathBuilder::fill().with_style(PathStyle::Fill(FillOptions { fill_rule: FillRule::NonZero }))
 }
 
@@ -1135,7 +1135,7 @@ fn smooth(path: &mut PathBuilder, points: impl Iterator<Item = (f32, f32)>) {
     path.line_to(at(last.0, last.1));
 }
 
-fn ellipse(path: &mut PathBuilder, x: f32, y: f32, rx: f32, ry: f32) {
+pub fn ellipse(path: &mut PathBuilder, x: f32, y: f32, rx: f32, ry: f32) {
     let (kx, ky) = (rx * 0.5523, ry * 0.5523);
     path.move_to(at(x + rx, y));
     path.cubic_bezier_to(at(x, y + ry), at(x + rx, y + ky), at(x + kx, y + ry));
@@ -1164,7 +1164,7 @@ fn splash(x: f32, y: f32, a: f32, s: f32, window: &mut Window) {
 }
 
 /// Draws one of the shapes above, with every point put in place by `place`.
-fn trace(shape: &str, place: impl Fn(f32, f32) -> Point<Pixels>) -> PathBuilder {
+pub fn trace(shape: &str, place: impl Fn(f32, f32) -> Point<Pixels>) -> PathBuilder {
     let mut path = filled();
     trace_into(&mut path, shape, place);
     path
