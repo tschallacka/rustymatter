@@ -33,6 +33,11 @@ pub use views::{ConversationView, ThreadPanel};
 
 use crate::session::Id;
 
+/// Rendered messages have the colors of the theme they were rendered in: render them again.
+pub fn theme_changed(cx: &mut gpui::App) {
+    markdown_view::clear_cache(cx);
+}
+
 /// Events of `ConversationView` and `ThreadPanel` (DESIGN.md §3.4).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConversationEvent {

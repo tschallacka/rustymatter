@@ -1,4 +1,4 @@
-//! Themes (DESIGN.md §4): Sea, light or dark (Settings ▸ Appearance ▸ Theme). Everyone uses
+//! Themes (DESIGN.md §4): Arcane, Sea, light or dark (Settings ▸ Appearance ▸ Theme). Everyone uses
 //! `palette::*` through [`color`] / [`color_a`], which map the dark palette to its counterpart in
 //! the theme that is on.
 use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
@@ -77,6 +77,8 @@ pub enum Look {
     Light,
     /// Light, in the colors of a calm sea, over the moving scene of `crate::sea`.
     Sea,
+    /// Dark, in the colors of a violet night, over the moving scene of `crate::arcane`.
+    Arcane,
 }
 
 static LOOK: AtomicU8 = AtomicU8::new(Look::Dark as u8);
@@ -85,6 +87,7 @@ pub fn look() -> Look {
     match LOOK.load(Ordering::Relaxed) {
         1 => Look::Light,
         2 => Look::Sea,
+        3 => Look::Arcane,
         _ => Look::Dark,
     }
 }
@@ -93,13 +96,27 @@ pub fn is_sea() -> bool {
     look() == Look::Sea
 }
 
+pub fn is_arcane() -> bool {
+    look() == Look::Arcane
+}
+
+/// Whether a moving scene lies behind the window.
+pub fn has_scene() -> bool {
+    matches!(look(), Look::Sea | Look::Arcane)
+}
+
 impl Look {
+    fn is_dark(self) -> bool {
+        matches!(self, Look::Dark | Look::Arcane)
+    }
+
     /// This look's color for a dark-theme color.
     fn rgb(self, c: u32) -> u32 {
         match self {
             Look::Dark => c,
             Look::Light => light_rgb(c),
             Look::Sea => sea_rgb(c),
+            Look::Arcane => arcane_rgb(c),
         }
     }
 }
@@ -113,10 +130,54 @@ pub fn color_a(c: u32) -> Hsla {
     Rgba::from(rgba((look().rgb(c >> 8) << 8) | (c & 0xff))).into()
 }
 
-/// Background of a surface that lets the sea shine through (`alpha`) in the Sea theme, and is
-/// solid in the others.
+/// Background of a surface that lets the scene shine through (`alpha`) in the Sea and Arcane themes,
+/// and is solid in the others.
 pub fn glass(c: u32, alpha: f32) -> Hsla {
-    if is_sea() { color(c).opacity(alpha) } else { color(c) }
+    if has_scene() { color(c).opacity(alpha) } else { color(c) }
+}
+
+/// The Arcane theme's color for a dark-theme color: a violet night, with links in the mint of an old
+/// terminal and warnings in gold.
+fn arcane_rgb(c: u32) -> u32 {
+    match c {
+        // Surfaces.
+        0x131519 => 0x120f1f, // BG
+        0x191c20 => 0x17132a, // SIDEBAR
+        0x17191d => 0x151126, // TITLEBAR
+        0x111216 => 0x0e0b19, // RECESSED
+        0x1c1f24 => 0x1d1833, // POPOVER
+        0x171a1e => 0x19152c,
+        0x23262b => 0x2e2750, // BORDER
+        0x24282d => 0x262043, // HOVER
+        0x2e3339 => 0x352b5e, // SELECTED
+        0x353a41 => 0x40346f,
+        0x3a3f46 => 0x4a3d7e,
+        0x4a4d52 => 0x645896,
+        // Text.
+        0xdee0e2 => 0xe9e4f7, // TEXT
+        0x8b8e90 => 0xa89fc8, // MUTED
+        0xacaeb0 => 0xc0b8da, // MUTED_2
+        0x5c5e62 => 0x776d9c, // PLACEHOLDER, OFFLINE
+        0x6b7280 | 0x5c6370 => 0x8a80ad,
+        // Accents and states.
+        0x4f8ff7 => 0x8456f0, // ACCENT
+        0x639cf8 => 0x9670f5,
+        0x3f7fe6 => 0x7443e0,
+        0x74ade8 => 0x5fe0c8, // LINK
+        0x95c1ee => 0x8ef0dd,
+        0x3fb950 => 0x4fd98a, // ONLINE, SUCCESS
+        0xd29922 => 0xf0b84a, // AWAY, WARNING
+        // Code.
+        0x7ec699 => 0x7fe3a3,
+        0xe5c07b => 0xffcf70,
+        0xc678dd => 0xd08bff,
+        0x56b6c2 => 0x5fd7e8,
+        0xd19a66 => 0xffa868,
+        0x98c379 => 0x9be88a,
+        0x1f2b3a => 0x1b2a45,
+        0x3a3222 => 0x3a2f22,
+        other => other,
+    }
 }
 
 /// How much the Sea theme's surfaces cover: the sheet under the messages, and the bars around it.
@@ -465,8 +526,8 @@ const THEME_JSON: &str = r##"{
 }"##;
 
 
-/// The built-in theme with every color swapped for its counterpart in `look` (light or sea).
-fn light_config(look: Look) -> Result<ThemeConfig, serde_json::Error> {
+/// The built-in theme with every color swapped for its counterpart in `look`.
+fn look_config(look: Look) -> Result<ThemeConfig, serde_json::Error> {
     fn walk(v: &mut serde_json::Value, look: Look) {
         match v {
             serde_json::Value::String(s) => {
@@ -487,7 +548,15 @@ fn light_config(look: Look) -> Result<ThemeConfig, serde_json::Error> {
     }
     let mut v: serde_json::Value = serde_json::from_str(THEME_JSON)?;
     walk(&mut v, look);
-    v["name"] = if look == Look::Sea { "Rustymatter Sea" } else { "Rustymatter Delta Light" }.into();
+    v["name"] = match look {
+        Look::Sea => "Rustymatter Sea",
+        Look::Arcane => "Rustymatter Arcane",
+        _ => "Rustymatter Delta Light",
+    }
+    .into();
+    if look.is_dark() {
+        return serde_json::from_value(v);
+    }
     v["mode"] = "light".into();
     let colors = &mut v["colors"];
     // White thumbs and a softer dim layer read better on light surfaces.
@@ -500,6 +569,7 @@ fn light_config(look: Look) -> Result<ThemeConfig, serde_json::Error> {
 /// The theme choice in Settings ▸ Appearance.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThemeChoice {
+    Arcane,
     Sea,
     System,
     Light,
@@ -511,6 +581,7 @@ struct Themes {
     dark: Option<Rc<ThemeConfig>>,
     light: Option<Rc<ThemeConfig>>,
     sea: Option<Rc<ThemeConfig>>,
+    arcane: Option<Rc<ThemeConfig>>,
     applied: Option<Look>,
 }
 impl Global for Themes {}
@@ -525,9 +596,10 @@ pub fn init(cx: &mut App) {
         }
     };
     let dark = parse(serde_json::from_str(THEME_JSON));
-    let light = parse(light_config(Look::Light));
-    let sea = parse(light_config(Look::Sea));
-    cx.set_global(Themes { dark, light, sea, applied: None });
+    let light = parse(look_config(Look::Light));
+    let sea = parse(look_config(Look::Sea));
+    let arcane = parse(look_config(Look::Arcane));
+    cx.set_global(Themes { dark, light, sea, arcane, applied: None });
     set_look(Look::Dark, cx);
 }
 
@@ -538,9 +610,10 @@ pub fn apply(choice: ThemeChoice, cx: &mut App) {
     cx.set_window_appearance(match choice {
         ThemeChoice::System => None,
         ThemeChoice::Light | ThemeChoice::Sea => Some(WindowAppearance::Light),
-        ThemeChoice::Dark => Some(WindowAppearance::Dark),
+        ThemeChoice::Dark | ThemeChoice::Arcane => Some(WindowAppearance::Dark),
     });
     let look = match choice {
+        ThemeChoice::Arcane => Look::Arcane,
         ThemeChoice::Sea => Look::Sea,
         ThemeChoice::Light => Look::Light,
         ThemeChoice::Dark => Look::Dark,
@@ -551,6 +624,7 @@ pub fn apply(choice: ThemeChoice, cx: &mut App) {
         return;
     }
     set_look(look, cx);
+    crate::conversation::theme_changed(cx);
     cx.refresh_windows();
 }
 
@@ -560,11 +634,12 @@ fn set_look(look: Look, cx: &mut App) {
         Look::Dark => t.dark.clone(),
         Look::Light => t.light.clone(),
         Look::Sea => t.sea.clone(),
+        Look::Arcane => t.arcane.clone(),
     });
     if cx.has_global::<Themes>() {
         cx.global_mut::<Themes>().applied = Some(look);
     }
-    Theme::change(if look == Look::Dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
+    Theme::change(if look.is_dark() { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
     let Some(config) = config else { return };
     Theme::update(cx, |theme| {
         theme.apply_config(&config);
@@ -587,8 +662,9 @@ mod tests {
         let config: gpui_component::ThemeConfig = serde_json::from_str(super::THEME_JSON).unwrap();
         assert!(config.mode.is_dark());
         for look in [super::Look::Light, super::Look::Sea] {
-            assert!(!super::light_config(look).unwrap().mode.is_dark());
+            assert!(!super::look_config(look).unwrap().mode.is_dark());
         }
+        assert!(super::look_config(super::Look::Arcane).unwrap().mode.is_dark());
     }
 
     #[test]
@@ -611,6 +687,27 @@ mod tests {
         };
         let (a, b) = (lum(a) + 0.05, lum(b) + 0.05);
         a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn arcane_text_is_readable_on_its_surfaces() {
+        use super::{arcane_rgb, palette::*};
+        // A surface with the scene shining through it.
+        let over = |c: u32, alpha: f32, scene: u32| {
+            let m = |s: u32| (((arcane_rgb(c) >> s & 0xff) as f32 * alpha + (scene >> s & 0xff) as f32 * (1. - alpha)) as u32) << s;
+            m(16) | m(8) | m(0)
+        };
+        // The lightest part of the night is the horizon.
+        let light = crate::arcane::NIGHT[2];
+        for bg in [arcane_rgb(BG), arcane_rgb(POPOVER), arcane_rgb(HOVER), arcane_rgb(SELECTED), over(BG, super::SHEET_ALPHA, light), over(SIDEBAR, super::SIDE_ALPHA, light), over(BG, super::SHEET_TOP_ALPHA, crate::arcane::GROUND[0])] {
+            for text in [TEXT, MUTED_2, MUTED, LINK] {
+                let c = contrast(arcane_rgb(text), bg);
+                assert!(c >= 4.5, "{:06x} on {bg:06x}: {c:.2}", arcane_rgb(text));
+            }
+        }
+        // White on the accent (buttons), and the accent as a line or an icon.
+        assert!(contrast(0xffffff, arcane_rgb(ACCENT)) >= 4.5);
+        assert!(contrast(arcane_rgb(ACCENT), arcane_rgb(BG)) >= 3.);
     }
 
     #[test]

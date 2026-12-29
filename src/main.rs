@@ -5,6 +5,7 @@
 mod actions;
 mod app;
 mod app_views;
+mod arcane;
 mod assets;
 mod calls;
 mod conversation;

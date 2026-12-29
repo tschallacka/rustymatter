@@ -9,7 +9,7 @@ Non-goals for v1: video and screen sharing in calls, playbooks/boards, plugins' 
 guest/admin consoles, channel/team administration beyond create/join/leave/rename/header/purpose.
 
 ## 1. Goals that shape everything
-- **Idle CPU 0.** No polling timers (except the hourly update check, `src/updates.rs`), no animation loops (one exception: the Sea theme, see §4). Everything is event driven: the WebSocket
+- **Idle CPU 0.** No polling timers (except the hourly update check, `src/updates.rs`), no animation loops (one exception: the scenes of the Arcane and Sea themes, see §4). Everything is event driven: the WebSocket
   thread blocks on the socket; UI re-renders only on `cx.notify()`. Timers exist only while something
   is pending (typing indicator expiry, debounce, reconnect backoff) and are dropped afterwards.
   Animated GIFs/emoji only animate while the window is active and the item is on screen.
@@ -238,6 +238,16 @@ drafts_view::DraftsView::new(session, window, cx)              emits DraftsEvent
 // e2ee
 e2ee::init(cx)  /* registers EncryptionControl, installs PostCipher on every Session as it connects */;  e2ee::open_compare_keys(session, user_id, window, cx);  e2ee::SettingsSection
 ```
+**Arcane theme** (the default; Settings ▸ Appearance ▸ Theme): dark violet surfaces, links in terminal
+mint, over a night in which magic is written in code (`src/arcane.rs`). It has the layout of the Sea
+theme below (the open view, the sheet, the rules for moving and for reusing cached views), but keeps
+people's own avatars and the normal composer, which glows while it has the focus. The moon has
+tonight's real phase. A tower with a terminal in its window stands on the hills, a summoning circle
+turns with code for runes, and the stars draw `{ }`, `λ`, `</>`, a merged branch and a wand in turn.
+Every 25 to 60 seconds a spell types itself above the circle (`arcane::SPELLS`), a star falls or a
+dragon passes that breathes ones and zeros. A click on the scene casts a small spell. "Living magic"
+turns the motion off. `RUSTYMATTER_ARCANE_VISITS=<seconds>` sends visitors more often.
+
 **Sea theme** (Settings ▸ Appearance ▸ Theme): light surfaces in sea colors over a scene
 of a calm sea with a horizon (`src/sea.rs`). Above the conversation the scene is open, 64 to 252 px
 depending on the window height; the conversation lies on a sheet below it, clearer in its
@@ -250,7 +260,7 @@ dolphins, orcas, a humpback, a whale, gulls, a sailing boat or a ship of Greenpe
 pass by. Everyone's avatar is a sea animal
 (`assets/sea`), also with a profile image. The scene moves at 12 fps (30 while an animal passes), only while the window is
 active, no overlay covers it, "Moving sea" is on and the system does not ask for reduced motion.
-A frame that is only there because the sea moved reuses the cached views (`Shell::sync_sea`), so
+A frame that is only there because the sea moved reuses the cached views (`Shell::sync_scene`), so
 the messages are not rendered again. `RUSTYMATTER_SEA_VISITS=<seconds>` sends visitors more often
 and `RUSTYMATTER_DEMO=shell` shows the app with demo data.
 

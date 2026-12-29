@@ -1957,6 +1957,7 @@ impl Render for Composer {
         let edit = self.is_edit();
         // In the Sea theme a channel's messages are written in the sand (see `sea.rs`).
         let sand = crate::theme::is_sea() && !edit && self.root_id.is_empty();
+        let arcane = crate::theme::is_arcane();
         let ink = if sand { crate::theme::sand_ink() } else { color(palette::MUTED) };
         let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let text_len = self.input.read(cx).value().chars().count();
@@ -2143,7 +2144,16 @@ impl Render for Composer {
             // No box on the beach.
             .when(!sand, |this| this.bg(color(palette::POPOVER)))
             .border_1()
-            .border_color(if sand { gpui::transparent_black() } else if focused { color(palette::SELECTED) } else { color(palette::BORDER) })
+            .border_color(match focused {
+                _ if sand => gpui::transparent_black(),
+                true if arcane => color(palette::ACCENT),
+                true => color(palette::SELECTED),
+                false => color(palette::BORDER),
+            })
+            .when(arcane && focused, |this| {
+                let glow = BoxShadow { color: color(palette::ACCENT).opacity(0.4), offset: point(px(0.), px(0.)), blur_radius: px(14.), spread_radius: px(0.), inset: false };
+                this.shadow(vec![glow])
+            })
             .when_some(reply, |this, r| this.child(r).child(hairline()))
             .when_some(files, |this, f| this.child(f).child(hairline()))
             .child(row);
