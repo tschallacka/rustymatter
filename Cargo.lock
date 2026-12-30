@@ -6875,10 +6875,12 @@ version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "core-foundation",
  "dirs 6.0.0",
  "keyring",
  "log",
  "mm-api",
+ "objc2 0.6.5",
  "rusqlite",
  "security-framework",
  "serde",

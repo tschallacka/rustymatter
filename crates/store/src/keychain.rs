@@ -5,7 +5,8 @@
 //! after every update (an ad-hoc signed build has a new signature), so one item means one prompt
 //! per update instead of one per secret. Secrets still in the old separate items
 //! (`Rustymatter.mattermost-token`, `Rustymatter.e2ee-device`) move into it the first time they
-//! are needed.
+//! are needed. With Touch ID ([`crate::touch_id`]) the item is a backup copy and even that one
+//! prompt goes away.
 //!
 //! Linux (Secret Service) and Windows (Credential Manager) don't prompt per build: one entry per
 //! secret, service `Rustymatter.mattermost-token` (account = server URL) and
@@ -78,7 +79,7 @@ struct Vault {
 
 #[cfg(any(target_os = "macos", test))]
 /// Where the vault and the old items live; the Keychain in the app, memory in tests.
-trait Backend: Send + Sync {
+pub(crate) trait Backend: Send + Sync {
     /// `Ok(None)`: no such item. `Err`: there is one but it can't be read (access denied, …).
     fn get(&self, service: &str, account: &str) -> Result<Option<Vec<u8>>, String>;
     fn set(&self, service: &str, account: &str, data: &[u8]) -> Result<(), String>;
@@ -86,9 +87,9 @@ trait Backend: Send + Sync {
 }
 
 #[cfg(any(target_os = "macos", test))]
-const VAULT_SERVICE: &str = "Rustymatter";
+pub(crate) const VAULT_SERVICE: &str = "Rustymatter";
 #[cfg(any(target_os = "macos", test))]
-const VAULT_ACCOUNT: &str = "secrets";
+pub(crate) const VAULT_ACCOUNT: &str = "secrets";
 
 #[cfg(any(target_os = "macos", test))]
 /// The vault, read from the backend at most once per process.
@@ -103,6 +104,20 @@ struct Store<B: Backend> {
 impl<B: Backend> Store<B> {
     fn new(backend: B) -> Self {
         Store { backend, cache: std::sync::Mutex::new(None) }
+    }
+
+    /// Hands the vault as it is stored to `f`. Refused when it couldn't be read: then there is
+    /// nothing here to store elsewhere.
+    fn with_stored<R>(&self, f: impl FnOnce(&B, &[u8]) -> Result<R, String>) -> Result<R, String> {
+        self.with(|_, _, _| ((), false));
+        let guard = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        match &*guard {
+            Some((vault, true)) => {
+                let bytes = zeroize::Zeroizing::new(serde_json::to_vec(vault).map_err(|e| e.to_string())?);
+                f(&self.backend, &bytes)
+            }
+            _ => Err("the secrets couldn't be read".into()),
+        }
     }
 
     /// Runs `f` on the vault and saves it when `f` says it changed. Old items `f` lists in
@@ -239,6 +254,7 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 #[cfg(target_os = "macos")]
 mod mac {
     use super::*;
+    use crate::touch_id::{Enclave, Guarded};
     use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 
     const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
@@ -261,13 +277,48 @@ mod mac {
         }
     }
 
-    pub fn store() -> &'static Store<Keychain> {
-        static STORE: std::sync::OnceLock<Store<Keychain>> = std::sync::OnceLock::new();
-        STORE.get_or_init(|| Store::new(Keychain))
+    pub type Secrets = Guarded<Keychain, Enclave>;
+
+    pub fn store() -> &'static Store<Secrets> {
+        static STORE: std::sync::OnceLock<Store<Secrets>> = std::sync::OnceLock::new();
+        STORE.get_or_init(|| Store::new(Guarded::new(Keychain, Enclave { reason: "unlock your sign-ins and encryption keys" })))
     }
 }
 
 // ---- public API ---------------------------------------------------------------------------------
+
+/// Call before the first secret is read. `dir`: where the Touch ID file goes; without this call
+/// everything stays in the Keychain.
+#[cfg(target_os = "macos")]
+pub fn use_touch_id(dir: &std::path::Path, on: bool) {
+    mac::store().backend.configure(dir, on);
+}
+
+/// Whether Touch ID is worth offering: it works now, or it is in use (with the lid closed).
+#[cfg(target_os = "macos")]
+pub fn touch_id_offered() -> bool {
+    let secrets = &mac::store().backend;
+    secrets.in_use() || crate::touch_id::Lock::available(&secrets.lock)
+}
+
+/// Turns Touch ID on or off and moves the secrets along. Blocks while macOS asks who is there.
+#[cfg(target_os = "macos")]
+pub fn set_touch_id(on: bool) -> Result<(), String> {
+    mac::store().with_stored(|secrets, vault| if on { secrets.turn_on(vault) } else { secrets.turn_off(vault) })
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn use_touch_id(_: &std::path::Path, _: bool) {}
+
+#[cfg(not(target_os = "macos"))]
+pub fn touch_id_offered() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn set_touch_id(_: bool) -> Result<(), String> {
+    Err("only on a Mac".into())
+}
 
 #[cfg(target_os = "macos")]
 pub fn token(server_url: &str) -> Option<SecretToken> {
@@ -318,17 +369,22 @@ pub fn delete_token(server_url: &str) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[derive(Default)]
-    struct Mem {
+    pub(crate) struct Mem {
         items: Mutex<HashMap<(String, String), Vec<u8>>>,
         reads: AtomicUsize,
         deny_vault: bool,
+    }
+    impl Mem {
+        pub(crate) fn reads(&self) -> usize {
+            self.reads.load(Ordering::SeqCst)
+        }
     }
     impl Backend for Mem {
         fn get(&self, service: &str, account: &str) -> Result<Option<Vec<u8>>, String> {

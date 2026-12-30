@@ -82,6 +82,9 @@ pub struct AppSettings {
     pub keep_decrypted_history: bool,
     /// Messages stay on screen while another app is in front (`crate::alert`).
     pub alert: AlertPlace,
+    /// Secrets behind Touch ID on Macs that have it (`rustymatter_store::keychain::set_touch_id`;
+    /// `session::init` reads it straight from the database).
+    pub touch_id: bool,
 }
 
 impl Default for AppSettings {
@@ -107,6 +110,7 @@ impl Default for AppSettings {
             org_colors: default_org_colors(),
             keep_decrypted_history: true,
             alert: AlertPlace::TopCenter,
+            touch_id: true,
         }
     }
 }
@@ -189,6 +193,7 @@ impl AppSettings {
             org_badges: b("display.org_badges", d.org_badges),
             org_colors: get("display.org_colors").map(|v| parse_org_colors(&v)).unwrap_or(d.org_colors),
             keep_decrypted_history: b("e2ee.keep_history", d.keep_decrypted_history),
+            touch_id: b("security.touch_id", d.touch_id),
         }
     }
 
@@ -237,6 +242,7 @@ impl AppSettings {
                 AlertPlace::Off => "off",
             }
             .into()),
+            ("security.touch_id", flag(self.touch_id).into()),
         ]
     }
 }
@@ -713,6 +719,22 @@ fn toggle(id: &'static str, value: bool, set: impl Fn(&mut AppSettings, bool) + 
     })
 }
 
+/// Moves the secrets first (off the main thread: macOS asks for a finger), then flips the switch.
+fn set_touch_id(on: bool, cx: &mut App) {
+    let moved = cx.background_spawn(async move { rustymatter_store::keychain::set_touch_id(on) });
+    cx.spawn(async move |cx| {
+        let moved = moved.await;
+        cx.update(|cx| match moved {
+            Ok(()) => update(cx, |s| s.touch_id = on),
+            Err(e) => {
+                log::warn!("touch id: {e}");
+                crate::ui::toast_error(if on { "Touch ID wasn't turned on" } else { "Touch ID wasn't turned off" }, cx);
+            }
+        });
+    })
+    .detach();
+}
+
 /// A row of small buttons, one selected.
 fn segmented<T: Copy + PartialEq + 'static>(id: &'static str, options: &[(T, &'static str)], current: T, set: impl Fn(T, &mut App) + 'static) -> Div {
     let set = std::rc::Rc::new(set);
@@ -1053,6 +1075,14 @@ impl SettingsView {
                 Some("Encrypted messages open instantly and can be searched; stored in Rustymatter's local database"),
                 toggle("keep-history", s.keep_decrypted_history, |s, v| s.keep_decrypted_history = v),
             ))
+            .when(rustymatter_store::keychain::touch_id_offered(), |page| {
+                page.child(self.row(
+                    "encryption.touch_id",
+                    "Unlock with Touch ID",
+                    Some("Asked once at every start, instead of the keychain password"),
+                    Switch::new("touch-id").checked(s.touch_id).small().on_click(|on: &bool, _, cx| set_touch_id(*on, cx)),
+                ))
+            })
     }
 }
 
@@ -1268,6 +1298,7 @@ mod tests {
             animate_gifs: GifMode::Hover,
             keep_decrypted_history: false,
             alert: AlertPlace::RightCenter,
+            touch_id: false,
             ..AppSettings::default()
         };
         let stored: HashMap<&str, String> = custom.pairs().into_iter().collect();

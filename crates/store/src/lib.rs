@@ -9,6 +9,8 @@ pub mod search;
 pub mod sidebar;
 pub mod state;
 pub mod sync;
+#[cfg(any(target_os = "macos", test))]
+mod touch_id;
 
 pub use db::{ArchiveQuery, Db, Snapshot};
 pub use mm_api::SecretToken;

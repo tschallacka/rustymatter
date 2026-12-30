@@ -83,6 +83,7 @@ pub static INDEX: &[Entry] = &[
     entry!(Encryption, "Encryption", "Paste key…", "Use a key copied from another device", ["import", "restore", "transfer"], "encryption.paste_key"),
     entry!(Encryption, "Encryption", "Reset keys…", "Replace your encryption keys with new ones", ["regenerate", "new keys", "lost"], "encryption.reset_keys"),
     entry!(Encryption, "Encryption", if MAC { "Keep decrypted history on this Mac" } else { "Keep decrypted history on this computer" }, "Encrypted messages open instantly and can be searched", ["cache", "history", "search", "local", "database", "storage"], "encryption.keep_history"),
+    entry!(Encryption, "Encryption", "Unlock with Touch ID", "Asked once at every start, instead of the keychain password", ["fingerprint", "biometrics", "finger", "keychain", "password", "start", "login", "security"], "encryption.touch_id"),
     // ---- Keyboard shortcuts
     entry!(Shortcuts, "Keyboard shortcuts", "Shortcut list", "Every keyboard shortcut in Rustymatter", ["keys", "hotkeys", "keybindings", "shortcuts", "keyboard"], "shortcuts.list"),
     // ---- About

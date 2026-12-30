@@ -709,6 +709,8 @@ pub fn init(cx: &mut App) {
         return;
     }
     let Some(db) = env.db.clone() else { return };
+    // `AppSettings::touch_id`; the settings themselves load after the sessions.
+    keychain::use_touch_id(&store::db::app_support_dir(false), db.setting("security.touch_id").as_deref() != Some("0"));
     for server in db.servers().unwrap_or_default() {
         match keychain::token(&server.url) {
             Some(token) => {
