@@ -136,6 +136,10 @@ fn run(line: &str, cx: &mut App) -> anyhow::Result<(String, Option<usize>)> {
     let handle = cx.active_window().or_else(|| cx.windows().into_iter().next()).ok_or_else(|| anyhow::anyhow!("no window"))?;
     handle.update(cx, |_, window, cx| {
         let out = exec(cmd, if cmd == "type" { raw } else { rest }, window, cx)?;
+        if cmd.starts_with("alert") {
+            // The alert draws itself; without a frame of this window after it, it is the snapshot.
+            return Ok((out, None));
+        }
         window.refresh();
         Ok((out, hidden_ns_view(window)))
     })?
