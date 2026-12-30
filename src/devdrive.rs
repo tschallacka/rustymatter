@@ -10,6 +10,9 @@
 //!   type TEXT…                   types the text into the focused input (no newlines; use `key enter`)
 //!   drop X Y PATH…               drops files on X,Y as if dragged from Finder
 //!   resize W H   size   wait MS   quit
+//!   alert CHANNEL TEXT…          shows a made-up message in the on-screen alert (`crate::alert`)
+//!   alerts                       the size of every alert window
+//!   alert-click X Y              click in the first alert window
 //!
 //! Platforms: macOS and Linux (Unix socket). On Linux `cmd-` in `key` means `ctrl-`, as the
 //! bindings do; forced frames for covered windows are macOS only. Not available on Windows.
@@ -303,6 +306,27 @@ fn exec(cmd: &str, rest: &str, window: &mut Window, cx: &mut App) -> anyhow::Res
         "size" => {
             let s = window.viewport_size();
             return Ok(format!("{} {}", f32::from(s.width), f32::from(s.height)));
+        }
+        "alert" => {
+            let (channel, body) = rest.split_once(' ').ok_or_else(|| anyhow::anyhow!("expected CHANNEL TEXT"))?;
+            anyhow::ensure!(crate::alert::wanted(cx), "the app is in front or the alert is off: a message would show a banner");
+            let message = crate::notify::Decision {
+                title: "Bruno Costa".into(),
+                subtitle: Some(format!("in #{channel}")),
+                body: body.into(),
+                channel_id: channel.into(),
+                post_id: String::new(),
+            };
+            crate::alert::push("", message, cx);
+        }
+        "alerts" => {
+            let sizes = crate::alert::window_sizes(cx);
+            return Ok(sizes.iter().map(|s| format!("{}x{}", f32::from(s.width), f32::from(s.height))).collect::<Vec<_>>().join(" "));
+        }
+        "alert-click" => {
+            at(0)?;
+            let alert = crate::alert::first_window(cx).ok_or_else(|| anyhow::anyhow!("no alert"))?;
+            alert.update(cx, |_, window, cx| exec("click", rest, window, cx))??;
         }
         other => anyhow::bail!("unknown command {other:?}"),
     }

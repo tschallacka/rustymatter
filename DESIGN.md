@@ -13,7 +13,7 @@ guest/admin consoles, channel/team administration beyond create/join/leave/renam
   thread blocks on the socket; UI re-renders only on `cx.notify()`. Timers exist only while something
   is pending (typing indicator expiry, debounce, reconnect backoff) and are dropped afterwards.
   Animated GIFs/emoji only animate while the window is active and the item is on screen.
-- **Low memory.** One window. Virtualized lists everywhere. Posts kept per channel are capped
+- **Low memory.** One window (the on-screen alert's exist only while it is up). Virtualized lists everywhere. Posts kept per channel are capped
   (keep the newest ~400 of non-visible channels; evict more on memory pressure). Images are decoded
   at display size, disk-cached, and dropped from RAM when off-screen (GPUI asset cache + explicit
   `cx.drop_image` on eviction). The vendored Apple renderer keeps GPUI's 3 swapchain buffers: with
@@ -35,7 +35,7 @@ guest/admin consoles, channel/team administration beyond create/join/leave/renam
 | `crates/calls` (`rustymatter-calls`) | Voice calls: signaling, WebRTC (`str0m`), Opus, echo cancellation, audio devices. See its `README.md` |
 | `src/calls/**` | `Calls` entity (ongoing calls per server, the call I'm in, ringing), call panel, incoming-call card |
 | `crates/store` (`rustymatter-store`) | `ServerState` (normalized in-memory state + reducers), SQLite cache, drafts, settings, Keychain tokens, image/file disk cache, sidebar/unread computation |
-| `src/session/**`, `src/notify.rs` | `Session` entity (one per server), `Sessions` global, sync engine, optimistic actions, notifications, dock badge, sounds |
+| `src/session/**`, `src/notify.rs`, `src/alert.rs` | `Session` entity (one per server), `Sessions` global, sync engine, optimistic actions, notifications, dock badge, sounds |
 | `src/login.rs`, `src/settings.rs` | Login/add-server view, settings view |
 | `src/search.rs`, `src/threads_view.rs`, `src/drafts_view.rs` | Search panel, Threads and Drafts main views |
 | `src/conversation/**` | Message list, post rendering, markdown rendering, composer, autocomplete, thread panel, reactions, emoji picker, lightbox, files, profile popover |
@@ -556,6 +556,12 @@ searchable server-side; note this in the empty state of a DM search (local decry
   inline reply action. Sounds: none / system default / a few bundled short sounds (setting; per channel
   override not needed). **Dock badge** = total mentions + unread DMs across servers ("•" when only
   unreads, setting). Bounce dock once on mention (setting, default off).
+- **On-screen alert** (`src/alert.rs`, macOS, setting "Keep on screen"): a message that notifies while
+  another app is in front goes to a small always-on-top window on every monitor instead of to a banner,
+  also when macOS notifications are blocked and also over full-screen apps. It stays until the main
+  window gets the focus; a click on it does that (on a message: opens that message). It never takes the
+  focus itself. One row per conversation (latest message, number of new ones), at most four rows and a
+  "and N other conversations" line. Same rules, sound and "Hide message text" as banners.
 - App nap friendly: nothing runs when idle; the socket thread wakes only on data.
 
 ### 5.11 Connection lifecycle
@@ -577,7 +583,7 @@ General (launch at login, show in menu bar: no, default server), Appearance (mes
 compact/cozy, font size 12–16, 24 h clock, show link previews, show inline images, animate GIFs
 always/on hover/never, jumbo emoji, teammate name display), Messages (send on ↵ vs ⌘↵, show replies inline,
 quick reactions), Notifications (desktop notifications for all/mentions/none, sound, DND schedule
-passthrough, dock badge style, hide message content), Sidebar (unreads on top, DM count, group by team),
+passthrough, dock badge style, hide message content, keep on screen), Sidebar (unreads on top, DM count, group by team),
 Encryption (5.9), Accounts (servers list: sign out, remove, re-auth), Shortcuts (read-only cheat sheet,
 also ⌘/), About (version, licenses). Settings persist in SQLite `settings` (app-level) and in Mattermost
 preferences where an equivalent exists (so they roam): display settings, favorites, sidebar.

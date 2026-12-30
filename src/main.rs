@@ -3,6 +3,7 @@
 // Windows release builds are GUI apps (no console window); debug builds keep the console for logs.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 mod actions;
+mod alert;
 mod app;
 mod app_views;
 mod arcane;
@@ -59,6 +60,7 @@ fn main() {
         settings::init(cx);
         calls::init(cx);
         notify::init(cx);
+        alert::init(cx);
         e2ee::init(cx);
         app::init(cx);
         updates::init(cx);

@@ -28,6 +28,15 @@ pub enum NotifyMode {
     Off,
 }
 
+/// Where new messages stay on every monitor until the app has the focus (`crate::alert`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AlertPlace {
+    TopRight,
+    TopCenter,
+    RightCenter,
+    /// Banners of the system instead.
+    Off,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GifMode {
@@ -71,6 +80,8 @@ pub struct AppSettings {
     pub org_colors: std::collections::BTreeMap<String, u32>,
     /// Keep decrypted text in the local cache (DESIGN.md §5.9).
     pub keep_decrypted_history: bool,
+    /// Messages stay on screen while another app is in front (`crate::alert`).
+    pub alert: AlertPlace,
 }
 
 impl Default for AppSettings {
@@ -95,6 +106,7 @@ impl Default for AppSettings {
             org_badges: true,
             org_colors: default_org_colors(),
             keep_decrypted_history: true,
+            alert: AlertPlace::TopCenter,
         }
     }
 }
@@ -134,6 +146,13 @@ impl AppSettings {
                 Some("off") => NotifyMode::Off,
                 Some("mentions") => NotifyMode::Mentions,
                 _ => d.notify,
+            },
+            alert: match get("notify.alert").as_deref() {
+                Some("top_right") => AlertPlace::TopRight,
+                Some("top_center") => AlertPlace::TopCenter,
+                Some("right_center") => AlertPlace::RightCenter,
+                Some("off") => AlertPlace::Off,
+                _ => d.alert,
             },
             sound: match get("notify.sound").as_deref() {
                 // Before 0.1.6 the only sound besides the default was "ping".
@@ -211,6 +230,13 @@ impl AppSettings {
             ("display.org_badges", flag(self.org_badges).into()),
             ("display.org_colors", format_org_colors(&self.org_colors)),
             ("e2ee.keep_history", flag(self.keep_decrypted_history).into()),
+            ("notify.alert", match self.alert {
+                AlertPlace::TopRight => "top_right",
+                AlertPlace::TopCenter => "top_center",
+                AlertPlace::RightCenter => "right_center",
+                AlertPlace::Off => "off",
+            }
+            .into()),
         ]
     }
 }
@@ -974,6 +1000,19 @@ impl SettingsView {
                 Some("Notifications say “New message” instead of the text"),
                 toggle("hide-content", s.hide_content, |s, v| s.hide_content = v),
             ))
+            .when(crate::alert::SUPPORTED, |page| {
+                page.child(self.row(
+                    "notifications.alert",
+                    "Keep on screen",
+                    Some("On every monitor, until you open Rustymatter"),
+                    segmented(
+                        "notify-alert",
+                        &[(AlertPlace::TopCenter, "Top center"), (AlertPlace::TopRight, "Top right"), (AlertPlace::RightCenter, "Right center"), (AlertPlace::Off, "Off")],
+                        s.alert,
+                        |v, cx| update(cx, |s| s.alert = v),
+                    ),
+                ))
+            })
             .child(section_title(if cfg!(windows) { "Taskbar" } else { "Dock" }))
             .child(self.row("notifications.badge_dot", "Dot for unread messages", Some("Otherwise the badge counts mentions only"), toggle("badge-dot", s.badge_dot, |s, v| s.badge_dot = v)))
             .child(self.row(
@@ -1212,7 +1251,7 @@ impl Render for SettingsView {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppSettings, GifMode, NotifyMode};
+    use super::{AlertPlace, AppSettings, GifMode, NotifyMode};
     use std::collections::HashMap;
 
     #[test]
@@ -1228,6 +1267,7 @@ mod tests {
             font_size: 16,
             animate_gifs: GifMode::Hover,
             keep_decrypted_history: false,
+            alert: AlertPlace::RightCenter,
             ..AppSettings::default()
         };
         let stored: HashMap<&str, String> = custom.pairs().into_iter().collect();

@@ -61,6 +61,7 @@ pub static INDEX: &[Entry] = &[
     entry!(Notifications, "Desktop notifications", "Notify me about", "All messages, mentions and DMs, or nothing", ["alerts", "banners", "mentions", "dm", "mute", "desktop", "do not disturb"], "notifications.mode"),
     entry!(Notifications, "Desktop notifications", "Sound", "The sound a notification plays", ["audio", "ping", "chime", "silent", "alert", "glass", "pop", "tink", "purr", "submarine", "effect"], "notifications.sound"),
     entry!(Notifications, "Desktop notifications", "Hide message text", "Notifications say “New message” instead of the text", ["privacy", "preview", "content", "private"], "notifications.hide_content"),
+    entry!(Notifications, "Desktop notifications", "Keep on screen", "New messages stay on every monitor until you open Rustymatter", ["alert", "banner", "popup", "persistent", "sticky", "monitor", "display", "corner", "position"], "notifications.alert"),
     entry!(Notifications, DOCK, "Dot for unread messages", "Otherwise the badge counts mentions only", ["dock", "taskbar", "badge", "dot", "unread", "count", "icon"], "notifications.badge_dot"),
     entry!(
         Notifications,
