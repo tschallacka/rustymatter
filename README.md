@@ -14,7 +14,7 @@ any Mattermost server through the standard REST API and WebSocket, without a ser
 - Channels, direct and group messages, collapsed reply threads, a Threads view and drafts (synced with the server).
 - Markdown with syntax-highlighted code blocks, images, link previews, an emoji picker with custom emoji, and a Giphy GIF picker.
 - Search for messages and files (`from:`, `in:`, `before:`, `after:`), recent mentions, pinned and saved messages.
-- Custom status, Do Not Disturb with an end time, typing indicators, desktop notifications.
+- Custom status, Do Not Disturb with an end time, typing indicators, desktop notifications (on macOS they can stay on every monitor until you open the app).
 - Voice calls on servers with Mattermost's [Calls](https://docs.mattermost.com/end-user-guide/collaborate/make-calls.html) plugin: ringing, mute, who is speaking, echo cancellation and noise suppression. No screen sharing or video.
 - Several servers at once. A local SQLite cache shows your messages before the app reconnects and queues messages sent while offline.
 - End-to-end encrypted direct and group messages (see below).

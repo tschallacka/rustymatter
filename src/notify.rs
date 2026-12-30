@@ -9,6 +9,9 @@
 //! Off: the default level; a channel's own level overrides it unless Off), `sound`,
 //! `hide_content`, `badge_dot` (dock "•" when there are only unreads), `bounce_on_mention`.
 //!
+//! On macOS, messages that arrive while another app is in front go to `crate::alert` (setting
+//! `alert`) instead of to a banner.
+//!
 //! Platforms: macOS UNUserNotificationCenter in the bundled app (asks permission once, banners
 //! grouped per channel and cleared when it is read), NSUserNotificationCenter for unbundled dev
 //! builds (+ dock badge / bounce); Linux freedesktop notifications with click-to-open; Windows
@@ -214,7 +217,17 @@ pub fn post_arrived(state: &ServerState, post_id: &str, mentioned: bool, cx: &mu
     let is_mention = mentioned || state.channels.get(&d.channel_id).is_some_and(|c| c.kind.is_dm_or_gm());
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
     {
-        platform::deliver(&state.server.id, &d, sound);
+        #[cfg(target_os = "macos")]
+        let on_screen = crate::alert::wanted(cx);
+        #[cfg(not(target_os = "macos"))]
+        let on_screen = false;
+        if on_screen {
+            #[cfg(target_os = "macos")]
+            platform::play(sound);
+            crate::alert::push(&state.server.id, d, cx);
+        } else {
+            platform::deliver(&state.server.id, &d, sound);
+        }
         if is_mention && prefs.bounce_on_mention {
             platform::bounce();
             #[cfg(target_os = "windows")]

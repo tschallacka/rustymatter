@@ -86,6 +86,7 @@ mod imp {
         fn new(server: &str, start_url: &str, on_token: OnToken, on_closed: OnClosed, window: &mut Window, cx: &mut Context<Self>) -> Self {
             #[cfg(target_os = "windows")]
             let mut context = wry::WebContext::new(dirs::data_local_dir().map(|d| d.join("Rustymatter").join("WebView2")));
+            crate::alert::clear_on_focus(window, cx);
             let (links_tx, links_rx) = async_channel::unbounded::<String>();
             let viewport = window.viewport_size();
             #[cfg(target_os = "windows")]
