@@ -16,6 +16,9 @@ zeroize = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
+# Touch ID (touch_id.rs): Secure Enclave keys, which security-framework can't store outside the Keychain.
+core-foundation = "0.10"
+objc2 = "0.6"
 
 # Session tokens in the Secret Service (pure-Rust D-Bus) / Windows Credential Manager.
 [target.'cfg(target_os = "linux")'.dependencies]

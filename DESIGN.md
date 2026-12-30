@@ -292,7 +292,14 @@ Below 900 px width the right panel overlays the main area; below 700 px the side
   `{server}/oauth/{service}/mobile_login?redirect_to=mmauth://callback` (SAML: `/login/sso/saml?action=mobile&redirect_to=…`);
   the app registers the `mmauth` URL scheme and receives `mmauth://callback?MMAUTHTOKEN=…&MMCSRF=…`
   via `cx.on_open_urls`; a "Paste token instead" fallback stays visible while waiting.
-- Tokens live only in the macOS Keychain: service `Rustymatter.mattermost-token`, account = server URL.
+- Tokens and E2EE identities live in one macOS Keychain item: service `Rustymatter`, account `secrets`.
+- **Touch ID** (`crates/store/src/touch_id.rs`, setting "Unlock with Touch ID", on by default on Macs that
+  have it): the Keychain ties "Always Allow" to a signature, so an ad-hoc signed build asks for the login
+  password after every update. The secrets are therefore also kept in `secrets.touchid` next to the
+  database, encrypted for a Secure Enclave key that needs Touch ID or the login password; asked once per
+  launch. The file is only used after it was opened successfully once. The Keychain item stays as an
+  up-to-date copy: the Enclave's key does not move to another Mac. Cancelling reads nothing and
+  overwrites nothing.
 - Session expiry (`401`): state → `AuthExpired`, banner "Signed out — sign in again", login view
   prefilled; cached data stays visible read-only.
 - Multiple servers: each is a `Session`; rail shows all servers' teams grouped per server with a
@@ -488,8 +495,8 @@ searchable server-side; note this in the empty state of a DM search (local decry
 
 ### 5.9 End-to-end encryption — see `docs/e2ee-format.md`
 - Identity = this user's device keys (X25519 agreement + Ed25519 signing + device id), stored in
-  Rustymatter's own secret store item (`Rustymatter.e2ee-device`, account `{server}|{user id}`; Keychain on
-  macOS, Secret Service on Linux, Credential Manager on Windows). Trust data (pins, verified marks,
+  Rustymatter's own secret store item (`Rustymatter.e2ee-device`, account `{server}|{user id}`; on macOS
+  the single secrets item of §5.1, Secret Service on Linux, Credential Manager on Windows). Trust data (pins, verified marks,
   per-channel choices) is a `0600` JSON file in the data directory. On first sign-in to a server:
   (1) Rustymatter's own item → (2) if the profile already publishes other devices, offer "Get keys from
   your other Mac" (key transfer with a comparison code), "Paste key…" or "Use separate keys on this Mac"
